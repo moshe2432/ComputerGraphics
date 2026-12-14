@@ -165,3 +165,124 @@ Scene Scene::load(const std::string &path)
     }
     return scene; // Ownership moves to the caller; no manual delete is needed.
 }
+
+std::optional<float> Scene::getIntersection(const Ray &ray, Object *&closestObject) const
+{
+    std::optional<float> closestT;
+    closestObject = nullptr;
+
+    for (const auto &object : objects)
+    {
+        std::optional<float> t = object->intersect(ray);
+        if (t && (!closestT || *t < *closestT))
+        {
+            closestT = t;
+            closestObject = object.get();
+        }
+    }
+
+    return closestT;
+}
+
+glm::vec3 Scene::getPixelColor(const Ray &ray, Object *closestObject, float closestT) const
+{
+    glm::vec3 color;
+
+    // diffuse and specular light part:
+
+    const glm::vec3 hitPoint = ray.at(closestT);
+    if (closestObject->shapeName() == std::string("sphere"))
+    {
+        color = ambient.intensity * closestObject->material.ambient;
+    }
+    else if (closestObject->shapeName() == std::string("plane"))
+    {
+        color = ambient.intensity * checkerboardColor(closestObject->material.diffuse, hitPoint);
+    }
+    else
+    {
+        color = glm::vec3(0.0f); // Default to black for unknown objects
+    }
+    glm::vec3 diffuseColor = closestObject->material.diffuse;
+    if (dynamic_cast<const Plane *>(closestObject))
+        diffuseColor = checkerboardColor(diffuseColor, hitPoint);
+    glm::vec3 normal = normalAt(hitPoint, closestObject);
+    glm::vec3 viewDir = glm::normalize(ray.origin - hitPoint);
+
+    // Shade the side of the plane that the camera ray hit.
+    if (dynamic_cast<const Plane *>(closestObject) &&
+        glm::dot(normal, viewDir) < 0.0f)
+    {
+        normal = -normal;
+    }
+
+    constexpr float shadowOffset = 1e-4f;
+
+    for (const auto &light : lights)
+    {
+        glm::vec3 lightDir = -light->direction;
+        float lightDistance = std::numeric_limits<float>::infinity();
+
+        if (const auto *spot = dynamic_cast<const SpotLight *>(light.get()))
+        {
+            const glm::vec3 toLight = spot->position - hitPoint;
+            lightDistance = glm::length(toLight);
+
+            if (lightDistance <= shadowOffset)
+                continue;
+
+            lightDir = toLight / lightDistance;
+
+            if (glm::dot(spot->direction, -lightDir) < spot->cutoffCosine)
+                continue;
+        }
+        const float diffuseAmount = glm::dot(normal, lightDir);
+        if (diffuseAmount <= 0.0f)
+            continue;
+
+        const Ray shadowRay{hitPoint + shadowOffset * lightDir, lightDir};
+        bool blocked = false;
+        for (const auto &object : objects)
+        {
+            const auto shadowT = object->intersect(shadowRay);
+            if (shadowT.has_value() && shadowT.value() < lightDistance - shadowOffset)
+            {
+                blocked = true;
+                break;
+            }
+        }
+
+        if (blocked)
+            continue;
+
+        const glm::vec3 reflectDir = glm::reflect(-lightDir, normal);
+        const float specularAlignment = glm::dot(viewDir, reflectDir);
+        const float specularAmount = specularAlignment > 0.0f
+                                         ? std::pow(specularAlignment, closestObject->material.shininess)
+                                         : 0.0f;
+
+        color += light->intensity *
+                 (diffuseAmount * diffuseColor +
+                  specularAmount * closestObject->material.specular);
+    }
+
+    return color;
+}
+
+glm::vec3 Scene::normalAt(const glm::vec3 &point, const Object *object) const
+{
+    if (object->shapeName() == std::string("sphere"))
+    {
+        const Sphere *sphere = dynamic_cast<const Sphere *>(object);
+        return glm::normalize(point - sphere->center);
+    }
+    else if (object->shapeName() == std::string("plane"))
+    {
+        const Plane *plane = dynamic_cast<const Plane *>(object);
+        return plane->normal;
+    }
+    else
+    {
+        throw std::runtime_error("Unknown object type for normal calculation");
+    }
+}

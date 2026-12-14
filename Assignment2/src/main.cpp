@@ -20,47 +20,40 @@ int main(int argc, char **argv)
         constexpr int imageHeight = 800;
         constexpr int imageWidth = 800;
 
-        const Camera camera;
         const Sphere sphere(glm::vec4(0.0f, 0.0f, -2.0f, 0.5f), SurfaceType::Normal);
         // -z - 3 = 0 puts the checkerboard behind the whole sphere.
-        const Plane plane(glm::vec4(0.0f, 0.0f, -1.0f, -3.0f), SurfaceType::Normal);
-        // const Scene scene = Scene::load(argv[1]);
-        // std::cout << "Loaded " << scene.objects.size() << " objects and "
-        //           << scene.lights.size() << " lights\n";
-        // for (const auto &object : scene.objects)
-        //     std::cout << "  " << object->shapeName() << '\n';
-        // for (const auto &light : scene.lights)
-        //     std::cout << "  " << light->typeName() << '\n';
-        std::vector<unsigned char> pixels(imageWidth * imageHeight);
+        const Plane plane(glm::vec4(0.5f, 1.0f, -1.0f, -3.0f), SurfaceType::Normal);
+        const Scene scene = Scene::load(argv[1]);
+        std::cout << "Loaded " << scene.objects.size() << " objects and "
+                  << scene.lights.size() << " lights\n";
+        for (const auto &object : scene.objects)
+            std::cout << "  " << object->shapeName() << '\n';
+        for (const auto &light : scene.lights)
+            std::cout << "  " << light->typeName() << '\n';
+        std::vector<unsigned char> pixels(imageWidth * imageHeight * 3);
+
         for (int row = 0; row < imageHeight; ++row)
         {
             for (int column = 0; column < imageWidth; ++column)
             {
-                const Ray ray = camera.rayForPixel(column, row, imageWidth, imageHeight);
-                // std::cout << "Ray for pixel (" << column << ", " << row << "): "
-                //           << "Origin(" << ray.origin.x << ", " << ray.origin.y << ", " << ray.origin.z << "), "
-                //           << "Direction(" << ray.direction.x << ", " << ray.direction.y << ", " << ray.direction.z << ")\n";
-                const auto sphereHit = sphere.intersect(ray);
-                const auto planeHit = plane.intersect(ray);
-                const int pixelIndex = row * imageWidth + column;
+                const Ray ray = scene.camera.rayForPixel(column, row, imageWidth, imageHeight);
+                Object *closestObject = nullptr;
+                std::optional<float> closestT = scene.getIntersection(ray, closestObject);
+                glm::vec3 pixelColor = glm::vec3(0.0f); // Default to black
+                if (closestT.has_value() && closestObject != nullptr)
+                {
+                    pixelColor = scene.getPixelColor(ray, closestObject, closestT.value());
+                }
+                const glm::vec3 rgb = glm::clamp(pixelColor, glm::vec3(0.0f), glm::vec3(1.0f)) * 255.0f;
 
-                // The smaller hit distance is the surface the camera sees first.
-                if (sphereHit.has_value() &&
-                    (!planeHit.has_value() || sphereHit.value() < planeHit.value()))
-                {
-                    // Darker than either checker square so the outline is visible.
-                    pixels[pixelIndex] = 32;
-                }
-                else if (planeHit.has_value())
-                {
-                    const glm::vec3 hitPoint = ray.at(planeHit.value());
-                    const glm::vec3 color = checkerboardColor(glm::vec3(1.0f), hitPoint);
-                    pixels[pixelIndex] = static_cast<unsigned char>(color.r * 255.0f);
-                }
+                const int index = (row * imageWidth + column) * 3;
+                pixels[index] = static_cast<unsigned char>(rgb.r);
+                pixels[index + 1] = static_cast<unsigned char>(rgb.g);
+                pixels[index + 2] = static_cast<unsigned char>(rgb.b);
             }
-            // std::cout << '\n';
         }
-        if (!stbi_write_png("test_sphere_and_plane.png", imageWidth, imageHeight, 1, pixels.data(), imageWidth))
+        const int rowStride = imageWidth * 3; // Three RGB bytes per pixel.
+        if (!stbi_write_png("test_full_scene_lit.png", imageWidth, imageHeight, 3, pixels.data(), rowStride))
         {
             std::cerr << "Failed to write PNG file\n";
             return 1;

@@ -13,7 +13,7 @@ public:
     // Factory: construct a complete scene or throw with an input error.
     // static means no existing Scene is needed: Scene::load("scene.txt").
     // const string& reads the path without copying or modifying the string.
-    static Scene load(const std::string& path);
+    static Scene load(const std::string &path);
 
     Camera camera;
     AmbientLight ambient;
@@ -25,4 +25,8 @@ public:
     // but cannot be copied because unique ownership cannot be duplicated.
     std::vector<std::unique_ptr<Object>> objects;
     std::vector<std::unique_ptr<Light>> lights;
+
+    std::optional<float> getIntersection(const Ray &ray, Object *&closestObject) const;
+    glm::vec3 getPixelColor(const Ray &ray, Object *closestObject, float closestT) const;
+    glm::vec3 normalAt(const glm::vec3 &point, const Object *object) const;
 };
