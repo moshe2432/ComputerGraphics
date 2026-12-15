@@ -286,3 +286,51 @@ glm::vec3 Scene::normalAt(const glm::vec3 &point, const Object *object) const
         throw std::runtime_error("Unknown object type for normal calculation");
     }
 }
+
+glm::vec3 Scene::traceRay(const Ray &ray, int bouncesLeft) const
+{
+    Object *closestObject = nullptr;
+    std::optional<float> closestT = getIntersection(ray, closestObject);
+
+    if (!closestT.has_value() || closestObject == nullptr)
+        return background;
+
+    if (closestObject->surfaceType == SurfaceType::Reflective)
+    {
+        if (bouncesLeft <= 0)
+            return background; // Stop recursion if no bounces left
+
+        const glm::vec3 hitPoint = ray.at(closestT.value());
+        const glm::vec3 normal = normalAt(hitPoint, closestObject);
+        const glm::vec3 reflectDir = glm::reflect(ray.direction, normal);
+        constexpr float rayOffset = 1e-4f;
+        const Ray reflectedRay{hitPoint + rayOffset * reflectDir, reflectDir};
+        return traceRay(reflectedRay, bouncesLeft - 1);
+    }
+    else if (closestObject->surfaceType == SurfaceType::Transparent)
+    {
+        if (bouncesLeft <= 0)
+            return background; // Stop recursion if no bounces left
+
+        const glm::vec3 hitPoint = ray.at(closestT.value());
+        const glm::vec3 outwardNormal = normalAt(hitPoint, closestObject);
+        const bool entering = glm::dot(ray.direction, outwardNormal) < 0.0f;
+        const float externalRefractiveIndexRatio = entering ? 1.0f / 1.5f : 1.5f; // only air and glass
+        const glm::vec3 normal = entering ? outwardNormal : -outwardNormal;
+
+        const glm::vec3 refractDir = glm::refract(ray.direction, normal, externalRefractiveIndexRatio);
+
+        if (glm::dot(refractDir, refractDir) == 0.0f) // checking for total internal reflection
+            return background;                        // Return background color if total internal reflection occurs
+
+        constexpr float rayOffset = 1e-4f;
+        const glm::vec3 nextRayDir = normalize(refractDir);
+        const Ray nextRay{hitPoint + rayOffset * nextRayDir, nextRayDir};
+
+        if (entering)
+            return traceRay(nextRay, bouncesLeft); // Continue tracing without decrementing bouncesLeft
+        else
+            return traceRay(nextRay, bouncesLeft - 1); // Decrement bouncesLeft when exiting the object
+    }
+    return getPixelColor(ray, closestObject, closestT.value());
+}

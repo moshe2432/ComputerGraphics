@@ -29,4 +29,5 @@ public:
     std::optional<float> getIntersection(const Ray &ray, Object *&closestObject) const;
     glm::vec3 getPixelColor(const Ray &ray, Object *closestObject, float closestT) const;
     glm::vec3 normalAt(const glm::vec3 &point, const Object *object) const;
+    glm::vec3 traceRay(const Ray &ray, int bouncesLeft = 3) const;
 };

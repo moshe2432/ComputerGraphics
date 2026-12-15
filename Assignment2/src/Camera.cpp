@@ -11,14 +11,19 @@ Ray Camera::rayForPixel(int column, int row, int width, int height) const
 {
     if (width <= 0 || height <= 0 || column < 0 || column >= width || row < 0 || row >= height)
         throw std::invalid_argument("invalid image dimensions or pixel coordinates");
-    // Phase 1: fixed screen [-1,1] x [-1,1] at z=0. Sample pixel CENTERS.
-    // Image rows increase downward, whereas world y increases upward.
-    // Divide by the resolution to get a fraction across the screen, multiply
-    // by its world-space size (2), then offset to the left/top edge.
-    const float x = -1.0f + 2.0f * (column + 0.5f) / width;
-    const float y =  1.0f - 2.0f * (row + 0.5f) / height;
+    const float x = -(this->screenWidth / 2.0f) + this->screenWidth * (column + 0.5f) / width;
+    const float y = (this->screenHeight / 2.0f) - this->screenHeight * (row + 0.5f) / height;
     // Destination minus origin points FROM the eye TO the sampled screen point.
-    const glm::vec3 direction = glm::vec3(x, y, 0.0f) - position;
+
+    const glm::vec3 normalForward = glm::normalize(this->forward);
+    const glm::vec3 normalRight = glm::normalize(glm::cross(normalForward, this->up));
+    const glm::vec3 normalUp = glm::cross(normalRight, normalForward);
+
+    const glm::vec3 screenCenter = this->position + normalForward * this->screenDistance;
+
+    const glm::vec3 screenPoint = screenCenter + normalRight * x + normalUp * y;
+
+    const glm::vec3 direction = screenPoint - position;
     // dot(v,v) is squared length. A zero vector cannot be normalized.
     if (glm::dot(direction, direction) == 0.0f)
         throw std::invalid_argument("camera coincides with the sampled screen point");

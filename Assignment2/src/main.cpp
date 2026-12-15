@@ -40,7 +40,11 @@ int main(int argc, char **argv)
                 Object *closestObject = nullptr;
                 std::optional<float> closestT = scene.getIntersection(ray, closestObject);
                 glm::vec3 pixelColor = glm::vec3(0.0f); // Default to black
-                if (closestT.has_value() && closestObject != nullptr)
+                if (closestT.has_value() && closestObject->surfaceType != SurfaceType::Normal)
+                {
+                    pixelColor = scene.traceRay(ray);
+                }
+                else if (closestT.has_value() && closestObject != nullptr)
                 {
                     pixelColor = scene.getPixelColor(ray, closestObject, closestT.value());
                 }
@@ -53,7 +57,7 @@ int main(int argc, char **argv)
             }
         }
         const int rowStride = imageWidth * 3; // Three RGB bytes per pixel.
-        if (!stbi_write_png("test_full_scene_lit.png", imageWidth, imageHeight, 3, pixels.data(), rowStride))
+        if (!stbi_write_png("test_with_transparency.png", imageWidth, imageHeight, 3, pixels.data(), rowStride))
         {
             std::cerr << "Failed to write PNG file\n";
             return 1;
